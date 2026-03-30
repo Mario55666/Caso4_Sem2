@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Semiótico | Twitter → X vs Airbnb</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&display=swap" rel="stylesheet">
+<script>
+tailwind.config={theme:{extend:{colors:{accent:'#DC2626','accent-dark':'#991B1B',surface:'#FFFFFF',bg:'#F5F4F0',muted:'#6E6E73',border:'#E5E5E5',success:'#16A34A'},fontFamily:{sans:['DM Sans','system-ui','sans-serif']}}}}
+</script>
+<style>
+/* === Variables y Reset === */
+:root{--accent:#DC2626;--accent-dark:#991B1B;--success:#16A34A;--bg:#F5F4F0;--surface:#FFFFFF;--text:#1C1C1E;--muted:#6E6E73;--border:#E5E5E5}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.65;-webkit-font-smoothing:antialiased}
+img{max-width:100%;height:auto;display:block}
+
+/* === Tooltip global === */
+#g-tip{position:fixed;z-index:10000;max-width:320px;padding:14px 18px;background:#1C1C1E;color:#fff;border-radius:12px;font-size:14px;line-height:1.55;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+#g-tip.visible{opacity:1;transform:translateY(0)}
+#g-tip::after{content:'';position:absolute;bottom:-7px;left:50%;transform:translateX(-50%);border-left:8px solid transparent;border-right:8px solid transparent;border-top:8px solid #1C1C1E}
+#g-tip.flip::after{bottom:auto;top:-7px;border-top:none;border-bottom:8px solid #1C1C1E}
+#g-tip .tip-title{font-weight:700;margin-bottom:4px;color:var(--accent);font-size:13px;text-transform:uppercase;letter-spacing:.5px}
+
+/* === Hotspots === */
+.hotspot{position:absolute;z-index:100;width:32px;height:32px;border-radius:50%;background:var(--accent);border:3px solid #fff;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(220,38,38,.35);transition:transform .2s,box-shadow .2s}
+.hotspot:hover,.hotspot:focus-visible{transform:scale(1.2);box-shadow:0 4px 18px rgba(220,38,38,.5);outline:none}
+.hotspot svg{width:14px;height:14px;fill:#fff;pointer-events:none}
+
+/* === Stage (imagen + hotspots) === */
+.stage{position:relative}
+.stage-img-wrap{overflow:hidden;border-radius:14px}
+.stage-img-wrap img{width:100%;height:auto;display:block;transition:transform .4s}
+.stage:hover .stage-img-wrap img{transform:scale(1.02)}
+
+/* === Reveal on scroll === */
+.reveal{opacity:0;transform:translateY(32px);transition:opacity .7s cubic-bezier(.16,1,.3,1),transform .7s cubic-bezier(.16,1,.3,1)}
+.reveal.revealed{opacity:1;transform:translateY(0)}
+
+/* === Badge === */
+.badge{display:inline-flex;align-items:center;gap:8px;padding:8px 18px;background:var(--accent);color:#fff;border-radius:100px;font-size:13px;font-weight:600;letter-spacing:.3px}
+
+/* === Tarjetas === */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:28px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
+.card-accent{border-left:4px solid var(--accent)}
+
+/* === Tabla comparativa === */
+.cmp-table{width:100%;border-collapse:separate;border-spacing:0;border-radius:14px;overflow:hidden;border:1px solid var(--border)}
+.cmp-table th{background:#1C1C1E;color:#fff;font-weight:600;font-size:14px;padding:14px 18px;text-align:left}
+.cmp-table td{padding:13px 18px;border-bottom:1px solid var(--border);font-size:14.5px;vertical-align:top}
+.cmp-table tr:last-child td{border-bottom:none}
+.cmp-table tr:nth-child(even) td{background:#FAFAF8}
+
+/* === Panel split === */
+.split-panel{display:grid;grid-template-columns:1fr 1fr;border-radius:16px;overflow:hidden;border:1px solid var(--border)}
+.split-panel .panel-side{padding:32px}
+.split-panel .panel-fail{background:#FEF2F2;border-right:1px solid var(--border)}
+.split-panel .panel-win{background:#F0FDF4}
+@media(max-width:768px){.split-panel{grid-template-columns:1fr}.split-panel .panel-fail{border-right:none;border-bottom:1px solid var(--border)}}
+
+/* === Gráfico CSS === */
+.bar-group{margin-bottom:22px}
+.bar-label{font-size:13.5px;font-weight:600;margin-bottom:6px;display:flex;justify-content:space-between}
+.bar-track{height:28px;background:#E8E8E6;border-radius:8px;overflow:hidden;position:relative}
+.bar-fill{height:100%;border-radius:8px;width:0;transition:width 1.2s cubic-bezier(.16,1,.3,1)}
+.bar-fill.animated{width:var(--w)}
+
+/* === Quiz === */
+.q-option{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;border:2px solid var(--border);border-radius:12px;cursor:pointer;transition:all .2s;font-size:14.5px}
+.q-option:hover:not(.disabled){border-color:var(--accent);background:#FEF2F2}
+.q-option.selected-correct{border-color:var(--success);background:#F0FDF4}
+.q-option.selected-wrong{border-color:var(--accent);background:#FEF2F2}
+.q-option.show-correct{border-color:var(--success);background:#F0FDF4}
+.q-option.disabled{cursor:default;opacity:.85}
+.q-option input{margin-top:3px;accent-color:var(--accent)}
+.q-feedback{margin-top:12px;padding:12px 16px;border-radius:10px;font-size:14px;display:none;font-weight:500}
+.q-feedback.show{display:block}
+.q-feedback.correct{background:#F0FDF4;color:#166534;border:1px solid #BBF7D0}
+.q-feedback.wrong{background:#FEF2F2;color:#991B1B;border:1px solid #FECACA}
+
+/* === Formulario === */
+.form-field{display:flex;flex-direction:column;gap:6px}
+.form-field label{font-size:13.5px;font-weight:600;color:var(--muted)}
+.form-field input,.form-field textarea{padding:12px 16px;border:2px solid var(--border);border-radius:10px;font-family:inherit;font-size:15px;transition:border-color .2s;background:#fff}
+.form-field input:focus,.form-field textarea:focus{outline:none;border-color:var(--accent)}
+.form-field .error-msg{color:var(--accent);font-size:12.5px;display:none}
+.form-field.has-error input,.form-field.has-error textarea{border-color:var(--accent)}
+.form-field.has-error .error-msg{display:block}
+
+/* === Toast === */
+.toast{padding:14px 22px;border-radius:12px;color:#fff;font-size:14.5px;font-weight:500;transform:translateX(120%);transition:transform .35s cubic-bezier(.16,1,.3,1);box-shadow:0 6px 24px rgba(0,0,0,.15)}
+.toast.show{transform:translateX(0)}
+.toast-success{background:var(--success)}
+.toast-error{background:var(--accent)}
+
+/* === Botones === */
+.btn-primary{display:inline-flex;align-items:center;gap:8px;padding:13px 28px;background:var(--accent);color:#fff;border:none;border-radius:10px;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s,transform .15s}
+.btn-primary:hover{background:var(--accent-dark)}
+.btn-primary:active{transform:scale(.97)}
+.btn-ghost{display:inline-flex;align-items:center;gap:6px;padding:10px 20px;background:transparent;color:var(--text);border:2px solid var(--border);border-radius:10px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+
+/* === Sección pregunta detonadora === */
+.det-card{background:linear-gradient(135deg,#1C1C1E 0%,#2D2D30 100%);color:#fff;border-radius:16px;padding:32px;position:relative;overflow:hidden}
+.det-card::before{content:'';position:absolute;top:-40px;right:-40px;width:140px;height:140px;background:var(--accent);border-radius:50%;opacity:.15}
+.det-card q{font-style:italic;font-size:17px;line-height:1.7;position:relative}
+
+/* === Print === */
+@media print{
+.no-print{display:none!important}
+.hotspot{display:none!important}
+#g-tip{display:none!important}
+#toast-container{display:none!important}
+.reveal{opacity:1!important;transform:none!important;transition:none!important}
+body{background:#fff!important}
+.card{box-shadow:none;border:1px solid #ddd;break-inside:avoid}
+.split-panel{break-inside:avoid}
+.bar-fill{width:var(--w)!important;transition:none!important}
+}
+
+/* === Reduced motion === */
+@media(prefers-reduced-motion:reduce){
+.reveal{transition:none;opacity:1;transform:none}
+.bar-fill{transition:none!important}
+.stage:hover .stage-img-wrap img{transform:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ======================== TOAST CONTAINER ======================== -->
+<div id="toast-container" class="fixed top-6 right-6 z-[9999] flex flex-col gap-3" aria-live="polite"></div>
+
+<!-- ======================== HEADER ======================== -->
+<header class="bg-white border-b border-border sticky top-0 z-50 no-print">
+  <div class="max-w-6xl mx-auto px-5 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <!-- Icono semiótico SVG -->
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 2v20M2 12h20"/></svg>
+      <span class="font-bold text-sm text-muted tracking-wide">SIMULADOR SEMIÓTICO</span>
+    </div>
+    <button onclick="window.print()" class="btn-ghost no-print" aria-label="Imprimir documento PDF">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      Imprimir PDF
+    </button>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-5 py-10">
+
+<!-- ======================== BADGE + OBJETIVO ======================== -->
+<section class="reveal mb-16">
+  <div class="badge mb-6">Actividad de Transformación — Tipo Comparativa Interactiva</div>
+  <h1 class="text-3xl sm:text-4xl lg:text-5xl font-black leading-tight mb-6" style="letter-spacing:-.02em">
+    Cómo los signos construyen<br>
+    <span class="text-accent">realidad comunicativa</span>
+  </h1>
+  <div class="card card-accent max-w-3xl">
+    <p class="text-sm font-semibold text-accent uppercase tracking-wide mb-2">Objetivo de la actividad</p>
+    <p class="text-base leading-relaxed text-gray-700">
+      Comprender cómo los sistemas de signos visuales (color, tipografía, composición, imágenes) construyen significados diferentes a partir de información idéntica, desarrollando pensamiento crítico sobre la naturaleza mediatizada de la realidad comunicativa.
+    </p>
+  </div>
+</section>
+
+<!-- ======================== EJE 1: TWITTER → X ======================== -->
+<section class="reveal mb-20">
+  <div class="flex items-center gap-3 mb-2">
+    <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-accent text-white text-sm font-black">1</span>
+    <p class="text-xs font-bold text-muted uppercase tracking-widest">Eje 1</p>
+  </div>
+  <h2 class="text-2xl sm:text-3xl font-black mb-3" style="letter-spacing:-.01em">Twitter → X: destrucción del contrato social</h2>
+  <p class="text-muted text-base max-w-2xl mb-10">La comparación directa de significantes permite el análisis saussureano inmediato. El contraste blanco/negro no es casual semióticamente: cada gesto cromático carga significado.</p>
+
+  <!-- Logos lado a lado con hotspots -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+    <!-- TWITTER -->
+    <div class="card text-center">
+      <p class="text-xs font-bold text-muted uppercase tracking-widest mb-5">Twitter — Significante histórico</p>
+      <div class="stage mx-auto" style="max-width:260px">
+        <div class="stage-img-wrap bg-white rounded-2xl flex items-center justify-center" style="height:200px;border:1px solid #eee">
+          <svg width="100" height="82" viewBox="0 0 24 19.6" fill="#1DA1F2"><path d="M23.643 4.937c-.835.37-1.732.62-2.675.733a4.67 4.67 0 002.048-2.578 9.3 9.3 0 01-2.958 1.13 4.66 4.66 0 00-7.938 4.25 13.229 13.229 0 01-9.602-4.868c-.4.69-.63 1.49-.63 2.342a4.66 4.66 0 002.072 3.878 4.647 4.647 0 01-2.11-.583v.06a4.66 4.66 0 003.737 4.568 4.692 4.692 0 01-1.227.162c-.3 0-.593-.028-.877-.082a4.66 4.66 0 004.352 3.234 9.348 9.348 0 01-5.786 1.995c-.376 0-.747-.022-1.112-.065a13.175 13.175 0 007.14 2.093c8.57 0 13.255-7.098 13.255-13.254 0-.2-.005-.402-.014-.602a9.47 9.47 0 002.323-2.41z"/></svg>
+        </div>
+        <!-- Hotspot: pájaro -->
+        <button class="hotspot" style="top:38%;left:42%" data-title="Símbolo con carga icónica" data-desc="La forma del pájaro evoca vuelo, libertad y comunicación efímera. No es arbitrario puro: hay motivación visual que conecta significante con significado." aria-label="Analizar símbolo del pájaro"></button>
+        <!-- Hotspot: fondo blanco -->
+        <button class="hotspot" style="top:75%;left:22%" data-title="Blanco = apertura" data-desc="El fondo blanco construye significado de ligereza, transparencia y apertura. En semiótica del color, el blanco no es ausencia: es un signo de accesibilidad comunitaria." aria-label="Analizar fondo blanco"></button>
+      </div>
+      <p class="text-sm text-muted mt-4">Pájaro en vuelo — movimiento, comunicación</p>
+    </div>
+    <!-- X -->
+    <div class="card text-center">
+      <p class="text-xs font-bold text-muted uppercase tracking-widest mb-5">X — Nuevo significante</p>
+      <div class="stage mx-auto" style="max-width:260px">
+        <div class="stage-img-wrap rounded-2xl flex items-center justify-center" style="height:200px;background:#000">
+          <svg width="80" height="80" viewBox="0 0 24 24" fill="#fff"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231z"/></svg>
+        </div>
+        <!-- Hotspot: X -->
+        <button class="hotspot" style="top:38%;left:42%" data-title="Símbolo puro — arbitrariedad absoluta" data-desc="La X no tiene motivación icónica ni indexical. Es el caso más puro de arbitrariedad saussureana: la relación entre significante y significado es puramente convencional e impuesta." aria-label="Analizar símbolo X"></button>
+        <!-- Hotspot: fondo negro -->
+        <button class="hotspot" style="top:75%;left:22%" data-title="Negro = hermetismo" data-desc="El fondo negro carga significado de peso, cierre y autoridad unilateral. Rompe el contrato social de apertura que el blanco había construido durante 17 años con la comunidad." aria-label="Analizar fondo negro"></button>
+      </div>
+      <p class="text-sm text-muted mt-4">X estática — neutralidad, arbitrariedad pura</p>
+    </div>
+  </div>
+
+  <!-- Tabla comparativa -->
+  <div class="reveal mb-10 overflow-x-auto">
+    <table class="cmp-table">
+      <thead><tr><th style="width:22%">Elemento</th><th style="width:39%">Twitter (izquierda)</th><th style="width:39%">X (derecha)</th></tr></thead>
+      <tbody>
+        <tr><td class="font-semibold">Color de fondo</td><td>Blanco — apertura, ligereza</td><td>Negro — peso, hermetismo</td></tr>
+        <tr><td class="font-semibold">Forma</td><td>Pájaro en vuelo — movimiento, comunicación</td><td>X estática — neutralidad, arbitrariedad pura</td></tr>
+        <tr><td class="font-semibold">Tipo (Peirce)</td><td>Símbolo con carga icónica (vuelo = comunicación efímera)</td><td>Símbolo puro — arbitrariedad absoluta, sin motivación</td></tr>
+        <tr><td class="font-semibold">Mensaje implícito</td><td>El significante tenía historia y comunidad</td><td>El nuevo significante borra esa historia unilateralmente</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Imagen de datos -->
+  <div class="reveal mb-10">
+    <div class="card">
+      <p class="text-xs font-bold text-muted uppercase tracking-widest mb-4">Datos de percepción del signo — Evidencia empírica</p>
+      <div class="stage">
+        <div class="stage-img-wrap">
+          <img src="https://z-cdn-media.chatglm.cn/files/61d2fb0f-198c-49e5-9dfe-778070a5df95.jpg?auth_key=1874822083-8b667def11ed4e0cbc15a158fb1ba35f-0-6221d57991dfad2762ece6328355e6e0" alt="Tabla comparativa de métricas de percepción entre los logos de X, Twitter y Threads: Likeability, Originality y Summary KPI">
+        </div>
+        <button class="hotspot" style="top:68%;left:52%" data-title="KPI resumido: 39% vs 69%" data-desc="El Summary KPI mide la percepción global del signo. X obtiene 39%, Twitter 69% y Threads 37%. El signo no es solo teoría: tiene consecuencias medibles en la comunidad que lo recepciona." aria-label="Analizar métricas KPI"></button>
+      </div>
+      <p class="text-sm text-muted mt-3">Gráfico comparativo de encuesta: reconocimiento y valoración de logos Twitter, X y Threads. El signo tiene consecuencias medibles, no es solo teoría.</p>
+    </div>
+  </div>
+
+  <!-- Pregunta detonadora -->
+  <div class="reveal">
+    <div class="det-card">
+      <p class="text-xs font-bold text-accent uppercase tracking-widest mb-3">Pregunta detonadora</p>
+      <q>"¿Por qué el cambio de fondo de blanco a negro no es una decisión neutral de diseño? ¿Qué contrato social está rompiendo ese solo gesto cromático?"</q>
+    </div>
+  </div>
+</section>
+
+<!-- ======================== EJE 2: AIRBNB ======================== -->
+<section class="reveal mb-20">
+  <div class="flex items-center gap-3 mb-2">
+    <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-success text-white text-sm font-black">2</span>
+    <p class="text-xs font-bold text-muted uppercase tracking-widest">Eje 2</p>
+  </div>
+  <h2 class="text-2xl sm:text-3xl font-black mb-3" style="letter-spacing:-.01em">Airbnb: transformación exitosa del signo</h2>
+  <p class="text-muted text-base max-w-2xl mb-10">Mientras Twitter destruía un significante histórico, Airbnb construía desde el significado existente de su comunidad. Exactamente lo opuesto en estrategia semiótica.</p>
+
+  <!-- Imagen C: airbnb it -->
+  <div class="reveal mb-10">
+    <div class="card">
+      <p class="text-xs font-bold text-muted uppercase tracking-widest mb-4">Imagen 1 — El nuevo significante visual de la campaña</p>
+      <div class="stage">
+        <div class="stage-img-wrap">
+          <img src="https://z-cdn-media.chatglm.cn/files/4c346449-6069-4294-ba37-16902dcd84b6.png?auth_key=1874822083-19429856477a4727b2c45b59a5b2bde0-0-424d62f31fa94c05e13ec454875c3512" alt="Dos ilustraciones de casas con estilos diversos junto al texto airbnb it.">
+        </div>
+        <button class="hotspot" style="top:22%;left:35%" data-title="Significante = diversidad real" data-desc="El significante no es el logo ni el producto: es la diversidad de las propias casas de los usuarios. Cada casa es un signo diferente que señala una experiencia única." aria-label="Analizar diversidad de casas"></button>
+        <button class="hotspot" style="top:68%;left:60%" data-title="Índice de experiencias reales" data-desc="Opera como índice (Peirce): señala experiencias reales de anfitriones reales, no espacios ficticios fabricados por la marca. El contrato social se construye desde dentro de la comunidad." aria-label="Analizar función indexical"></button>
+        <button class="hotspot" style="top:48%;left:80%" data-title="El verbo como acción" data-desc="airbnb it — convertir la marca en verbo es un movimiento semiótico poderoso: ya no es un sustantivo (la empresa), es una acción (la experiencia). Piensa en googlear o instagramar." aria-label="Analizar texto airbnb it"></button>
+      </div>
+      <p class="text-sm text-muted mt-3">Campaña "Airbnb it" (2023): casas ilustradas con estilos diversos. El contrato social se construye desde la comunidad, no se impone desde afuera.</p>
+    </div>
+  </div>
+
+  <!-- Imagen B: Villa tropical -->
+  <div class="reveal mb-10">
+    <div class="card">
+      <p class="text-xs font-bold text-muted uppercase tracking-widest mb-4">Imagen 2 — El espacio Airbnb como signo experiencial</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="stage">
+          <div class="stage-img-wrap">
+            <img src="https://z-cdn-media.chatglm.cn/files/724bed22-c282-4c8c-b306-34e68fe5c345.jpg?auth_key=1874822083-2ea62248ec5549d4b7de9e38048cbf41-0-798e029cd300c6a5685b2fd7c54c51f3" alt="Villa tropical con piscina, arquitectura singular y naturaleza integrada.">
+          </div>
+          <button class="hotspot" style="top:30%;left:55%" data-title="Índice de experiencia auténtica" data-desc="Cada propiedad señala una historia real, una persona real, un lugar específico con identidad propia. Es índice, no símbolo: hay conexión motivada con lo que representa." aria-label="Analizar índice experiencial"></button>
+          <button class="hotspot" style="top:70%;left:25%" data-title="Espacio no hotelero" data-desc="Un hotel opera como símbolo (relación arbitraria marca-precio-categoría). Un Airbnb opera como índice: cada espacio es irrepetible, tiene historia propia y personalidad." aria-label="Analizar diferencia con hotel"></button>
+        </div>
+        <div class="flex flex-col justify-center">
+          <p class="text-sm font-bold text-accent uppercase tracking-wide mb-3">Relación significante → significado</p>
+          <div class="bg-bg rounded-xl p-5 border border-border">
+            <p class="text-sm mb-2"><strong>Significante:</strong> espacio único, no hotelero, personalizado, con historia</p>
+            <p class="text-center text-accent text-lg font-black my-2">↓</p>
+            <p class="text-sm"><strong>Significado:</strong> libertad, pertenencia, experiencia auténtica, "vivir como un local"</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Imagen A: Criatura peluda -->
+  <div class="reveal mb-10">
+    <div class="card">
+      <p class="text-xs font-bold text-muted uppercase tracking-widest mb-4">Imagen 3 — El extraño como signo de confianza</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="stage">
+          <div class="stage-img-wrap">
+            <img src="https://z-cdn-media.chatglm.cn/files/d6324d54-9766-42c2-ac23-00a1d004275c.jpg?auth_key=1874822083-e04c12ac71a64655b1a7736df85c4736-0-c5c6a2efa1a5e8baa0422bf038af4e2b" alt="Dos personas con disfraces de criaturas peludas en un Airbnb con vista a naturaleza.">
+          </div>
+          <button class="hotspot" style="top:35%;left:40%" data-title="Resignificación (Eco)" data-desc="Airbnb convirtió el signo del miedo al extraño en un signo de apertura y hospitalidad. Es el ejemplo más sofisticado semióticamente: usar la extrañeza misma como significante de confianza." aria-label="Analizar resignificación"></button>
+          <button class="hotspot" style="top:72%;left:18%" data-title="Espacio doméstico normalizador" data-desc="El entorno familiar y acogedor (sofá, lámpara, mantas) neutraliza la amenaza percibida. La semiótica espacial refuerza el mensaje: aquí, lo extraño es seguro." aria-label="Analizar espacio doméstico"></button>
+        </div>
+        <div class="flex flex-col justify-center">
+          <p class="text-sm font-bold text-accent uppercase tracking-wide mb-3">Concepto clave: Resignificación</p>
+          <p class="text-base leading-relaxed text-gray-700">
+            Una criatura peluda gigante mirando por las ventanas de un Airbnb. Airbnb usó la <strong>extrañeza misma como significante</strong> para subvertir el prejuicio más grande contra su modelo: "¿Y si el anfitrión es raro?"
+          </p>
+          <p class="text-base leading-relaxed text-gray-700 mt-3">
+            La campaña convirtió el signo del miedo en un signo de apertura. Es un caso de <strong>resignificación</strong> — término de Eco: cuando una comunidad renegocia colectivamente el significado de un signo existente.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================== PANEL COMPARATIVO ======================== -->
+<section class="reveal mb-20">
+  <h2 class="text-2xl sm:text-3xl font-black mb-3" style="letter-spacing:-.01em">El mismo año, dos decisiones semióticas</h2>
+  <p class="text-muted text-base max-w-2xl mb-8">Pantalla dividida para debate en clase. Compara las estrategias opuestas de transformación de signos.</p>
+  <div class="split-panel reveal">
+    <div class="panel-side panel-fail">
+      <p class="text-xs font-bold text-accent uppercase tracking-widest mb-1">Falla semiótica</p>
+      <h3 class="text-xl font-black mb-4">Twitter → X</h3>
+      <ul class="space-y-3 text-sm text-gray-700">
+        <li class="flex items-start gap-2">
+          <svg class="mt-1 flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          Destruye significante histórico
+        </li>
+        <li class="flex items-start gap-2">
+          <svg class="mt-1 flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          Símbolo arbitrario sin comunidad
+        </li>
+        <li class="flex items-start gap-2">
+          <svg class="mt-1 flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          Impuesto unilateralmente desde arriba
+        </li>
+      </ul>
+      <div class="mt-5 p-4 bg-white/60 rounded-lg">
+        <p class="text-xs font-bold text-accent uppercase mb-1">Resultado</p>
+        <p class="text-sm font-medium">Millones siguen diciendo "Twitter" en conversación cotidiana. El signo anterior persiste en la práctica social.</p>
+      </div>
+    </div>
+    <div class="panel-side panel-win">
+      <p class="text-xs font-bold text-success uppercase tracking-widest mb-1">Éxito semiótico</p>
+      <h3 class="text-xl font-black mb-4">Airbnb "Airbnb it"</h3>
+      <ul class="space-y-3 text-sm text-gray-700">
+        <li class="flex items-start gap-2">
+          <svg class="mt-1 flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>
+          Construye desde el significado existente
+        </li>
+        <li class="flex items-start gap-2">
+          <svg class="mt-1 flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>
+          Índice motivado por experiencias reales
+        </li>
+        <li class="flex items-start gap-2">
+          <svg class="mt-1 flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>
+          Co-construido con la comunidad
+        </li>
+      </ul>
+      <div class="mt-5 p-4 bg-white/60 rounded-lg">
+        <p class="text-xs font-bold text-success uppercase mb-1">Resultado</p>
+        <p class="text-sm font-medium">Usuarios replican "mejor un Airbnb" orgánicamente. La marca se convirtió en verbo de uso cotidiano.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pregunta de cierre -->
+  <div class="det-card mt-8 reveal">
+    <p class="text-xs font-bold text-accent uppercase tracking-widest mb-3">Pregunta de cierre — Debate</p>
+    <q>"Airbnb y Twitter hicieron cambios semióticos en el mismo año. Uno fracasó, el otro triunfó. Como diseñador gráfico, ¿cuál es la diferencia entre rediseñar un signo y destruirlo?"</q>
+  </div>
+</section>
+
+<!-- ======================== GRÁFICO CSS ======================== -->
+<section class="reveal mb-20" id="chart-section">
+  <h2 class="text-2xl sm:text-3xl font-black mb-3" style="letter-spacing:-.01em">Eficacia semiótica comparada</h2>
+  <p class="text-muted text-base max-w-2xl mb-8">Gráfico de atributos medibles que evidencian cómo la estrategia de transformación del signo impacta en la percepción del usuario.</p>
+  <div class="card">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-2">
+      <!-- Twitter → X -->
+      <div>
+        <p class="text-sm font-black mb-5 text-accent">Twitter → X</p>
+        <div class="bar-group">
+          <div class="bar-label"><span>Atributos del producto</span><span>45%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="--w:45%;background:#DC2626" data-animate></div></div>
+        </div>
+        <div class="bar-group">
+          <div class="bar-label"><span>Conexión emocional</span><span>22%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="--w:22%;background:#F87171" data-animate></div></div>
+        </div>
+        <div class="bar-group">
+          <div class="bar-label"><span>Confianza comunitaria</span><span>18%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="--w:18%;background:#FCA5A5" data-animate></div></div>
+        </div>
+      </div>
+      <!-- Airbnb -->
+      <div>
+        <p class="text-sm font-black mb-5 text-success">Airbnb "Airbnb it"</p>
+        <div class="bar-group">
+          <div class="bar-label"><span>Atributos del producto</span><span>68%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="--w:68%;background:#16A34A" data-animate></div></div>
+        </div>
+        <div class="bar-group">
+          <div class="bar-label"><span>Conexión emocional</span><span>89%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="--w:89%;background:#22C55E" data-animate></div></div>
+        </div>
+        <div class="bar-group">
+          <div class="bar-label"><span>Confianza comunitaria</span><span>82%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="--w:82%;background:#4ADE80" data-animate></div></div>
+        </div>
+      </div>
+    </div>
+    <p class="text-xs text-muted mt-6 text-center">Valores ilustrativos basados en métricas de percepción de marca. La "conexión emocional" es el indicador más sensible a la estrategia semiótica empleada.</p>
+  </div>
+</section>
+
+<!-- ======================== CUESTIONARIO ======================== -->
+<section class="reveal mb-20" id="quiz-section">
+  <h2 class="text-2xl sm:text-3xl font-black mb-3" style="letter-spacing:-.01em">Evaluación de comprensión</h2>
+  <p class="text-muted text-base max-w-2xl mb-8">5 preguntas basadas en los autores fundamentales de la semiótica. Selecciona una opción y recibe retroalimentación inmediata.</p>
+
+  <!-- Q1 -->
+  <div class="card mb-6" data-q="1">
+    <fieldset>
+      <legend class="text-base font-bold mb-4"><span class="text-accent mr-2">1.</span>Según Saussure, el signo lingüístico es una entidad de dos caras. En el caso Twitter→X, ¿qué ocurrió con el significante?</legend>
+      <div class="space-y-3">
+        <label class="q-option" data-correct="false"><input type="radio" name="q1" value="a"><span>Se mantuvo idéntico; solo cambió el significado asociado</span></label>
+        <label class="q-option" data-correct="true"><input type="radio" name="q1" value="b"><span>Fue reemplazado unilateralmente, rompiendo la relación con la comunidad</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q1" value="c"><span>Evolucionó orgánicamente junto con el significado</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q1" value="d"><span>Se amplió para incluir más significados simultáneos</span></label>
+      </div>
+      <div class="q-feedback" aria-live="polite"></div>
+    </fieldset>
+  </div>
+
+  <!-- Q2 -->
+  <div class="card mb-6" data-q="2">
+    <fieldset>
+      <legend class="text-base font-bold mb-4"><span class="text-accent mr-2">2.</span>Según la clasificación triádica de Peirce, el logo de Twitter (el pájaro) funciona principalmente como:</legend>
+      <div class="space-y-3">
+        <label class="q-option" data-correct="false"><input type="radio" name="q2" value="a"><span>Índice, porque señala la existencia de tweets reales</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q2" value="b"><span>Ícono puro, porque se parece exactamente a un pájaro real</span></label>
+        <label class="q-option" data-correct="true"><input type="radio" name="q2" value="c"><span>Símbolo con carga icónica: combina arbitrariedad convencional con motivación visual</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q2" value="d"><span>Símbolo puro, sin ninguna motivación perceptible</span></label>
+      </div>
+      <div class="q-feedback" aria-live="polite"></div>
+    </fieldset>
+  </div>
+
+  <!-- Q3 -->
+  <div class="card mb-6" data-q="3">
+    <fieldset>
+      <legend class="text-base font-bold mb-4"><span class="text-accent mr-2">3.</span>La campaña de Airbnb con la "criatura peluda" es un ejemplo de lo que Umberto Eco llamaría:</legend>
+      <div class="space-y-3">
+        <label class="q-option" data-correct="false"><input type="radio" name="q3" value="a"><span>Código analógico aplicado a la publicidad</span></label>
+        <label class="q-option" data-correct="true"><input type="radio" name="q3" value="b"><span>Resignificación colectiva de un signo existente</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q3" value="c"><span>Isotopía del mensaje publicitario</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q3" value="d"><span>Denotación pura sin capa connotativa</span></label>
+      </div>
+      <div class="q-feedback" aria-live="polite"></div>
+    </fieldset>
+  </div>
+
+  <!-- Q4 -->
+  <div class="card mb-6" data-q="4">
+    <fieldset>
+      <legend class="text-base font-bold mb-4"><span class="text-accent mr-2">4.</span>En la semiótica de Barthes, la diferencia entre un nivel denotativo y uno connotativo radica en que:</legend>
+      <div class="space-y-3">
+        <label class="q-option" data-correct="false"><input type="radio" name="q4" value="a"><span>El denotativo usa solo texto; el connotativo usa solo imágenes</span></label>
+        <label class="q-option" data-correct="true"><input type="radio" name="q4" value="b"><span>El denotativo se limita al primer nivel de significación; el connotativo añade una segunda capa cultural e ideológica</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q4" value="c"><span>El denotativo es siempre más efectivo comercialmente que el connotativo</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q4" value="d"><span>No existe diferencia real entre ambos niveles de significación</span></label>
+      </div>
+      <div class="q-feedback" aria-live="polite"></div>
+    </fieldset>
+  </div>
+
+  <!-- Q5 -->
+  <div class="card mb-6" data-q="5">
+    <fieldset>
+      <legend class="text-base font-bold mb-4"><span class="text-accent mr-2">5.</span>El paso de fondo blanco a fondo negro en el cambio de Twitter a X implica, desde la semiótica del color:</legend>
+      <div class="space-y-3">
+        <label class="q-option" data-correct="false"><input type="radio" name="q5" value="a"><span>Un cambio puramente estético sin consecuencias significativas</span></label>
+        <label class="q-option" data-correct="true"><input type="radio" name="q5" value="b"><span>El paso de la apertura y ligereza al hermetismo y peso, alterando el contrato social con los usuarios</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q5" value="c"><span>Una mejora técnica en la legibilidad del signo</span></label>
+        <label class="q-option" data-correct="false"><input type="radio" name="q5" value="d"><span>Una simple adaptación a las tendencias de diseño de 2023</span></label>
+      </div>
+      <div class="q-feedback" aria-live="polite"></div>
+    </fieldset>
+  </div>
+</section>
+
+<!-- ======================== REFLEXIÓN ======================== -->
+<section class="reveal mb-20" id="reflexion-section">
+  <h2 class="text-2xl sm:text-3xl font-black mb-3" style="letter-spacing:-.01em">Reflexión metacognitiva</h2>
+  <p class="text-muted text-base max-w-2xl mb-8">Reflexiona críticamente sobre lo aprendido. Tu respuesta será enviada al docente para retroalimentación personalizada.</p>
+  <div class="card max-w-2xl">
+    <form id="ref-form" novalidate>
+      <div class="space-y-5">
+        <div class="form-field" id="ff-name">
+          <label for="f-name">Nombres completos</label>
+          <input type="text" id="f-name" placeholder="Ej. María García López" required autocomplete="name">
+          <span class="error-msg">Este campo es obligatorio.</span>
+        </div>
+        <div class="form-field" id="ff-email">
+          <label for="f-email">Correo institucional</label>
+          <input type="email" id="f-email" placeholder="Ej. maria.garcia@utp.edu.pe" required autocomplete="email">
+          <span class="error-msg">Ingresa un correo válido.</span>
+        </div>
+        <div class="form-field" id="ff-ref">
+          <label for="f-ref">Reflexión crítica</label>
+          <textarea id="f-ref" rows="5" placeholder='Responde: ¿Por qué crees que Airbnb logró que su marca se convierta en verbo cotidiano mientras que X sigue siendo "Twitter" para millones de personas? Usa al menos dos conceptos semióticos del caso.' required></textarea>
+          <span class="error-msg">Escribe tu reflexión (mínimo 20 caracteres).</span>
+        </div>
+        <button type="submit" class="btn-primary no-print">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>
+          Enviar reflexión
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+
+</main>
+
+<!-- ======================== FOOTER ======================== -->
+<footer class="border-t border-border bg-white py-8">
+  <p class="text-center text-sm text-muted">Docente: Mg Mario Quiroz | Curso: Semiótica de la Imagen · 2026 · Semana 2</p>
+</footer>
+
+<script>
+/* ================================================================
+   SIMULADOR SEMIÓTICO — Script principal
+   ================================================================ */
+
+// === 1. TOOLTIP GLOBAL ===
+// Se crea UNA SOLA VEZ y se posiciona con getBoundingClientRect()
+const tip = document.createElement('div');
+tip.id = 'g-tip';
+tip.setAttribute('role', 'tooltip');
+document.body.appendChild(tip);
+
+function showTip(hs) {
+  const title = hs.getAttribute('data-title');
+  const desc = hs.getAttribute('data-desc');
+  tip.innerHTML = (title ? '<div class="tip-title">' + title + '</div>' : '') + desc;
+
+  // Forzar reflow para medir correctamente
+  tip.style.visibility = 'hidden';
+  tip.classList.add('visible');
+
+  const rect = hs.getBoundingClientRect();
+  const tipW = tip.offsetWidth;
+  const tipH = tip.offsetHeight;
+
+  let left = rect.left + rect.width / 2 - tipW / 2;
+  let top = rect.top - tipH - 14;
+  let flip = false;
+
+  // Ajustar si se sale de la ventana
+  if (left < 8) left = 8;
+  if (left + tipW > window.innerWidth - 8) left = window.innerWidth - tipW - 8;
+  if (top < 8) { top = rect.bottom + 14; flip = true; }
+
+  tip.style.left = left + 'px';
+  tip.style.top = top + 'px';
+  tip.style.visibility = 'visible';
+  tip.classList.toggle('flip', flip);
+}
+
+function hideTip() {
+  tip.classList.remove('visible', 'flip');
+}
+
+// Delegación de eventos en todos los hotspots
+document.querySelectorAll('.hotspot').forEach(function(hs) {
+  hs.addEventListener('mouseenter', function() { showTip(hs); });
+  hs.addEventListener('mouseleave', hideTip);
+  hs.addEventListener('focus', function() { showTip(hs); });
+  hs.addEventListener('blur', hideTip);
+  // Soporte táctil
+  hs.addEventListener('touchstart', function(e) {
+    e.preventDefault();
+    showTip(hs);
+    setTimeout(hideTip, 3000);
+  }, { passive: false });
+});
+
+
+// === 2. SCROLL REVEAL (IntersectionObserver) ===
+const revealObs = new IntersectionObserver(function(entries) {
+  entries.forEach(function(e) {
+    if (e.isIntersecting) {
+      e.target.classList.add('revealed');
+      revealObs.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.12 });
+
+document.querySelectorAll('.reveal').forEach(function(el) {
+  revealObs.observe(el);
+});
+
+
+// === 3. GRÁFICO CSS ANIMADO ===
+const chartObs = new IntersectionObserver(function(entries) {
+  entries.forEach(function(e) {
+    if (e.isIntersecting) {
+      // Animar barras con un pequeño retraso escalonado
+      var bars = e.target.querySelectorAll('.bar-fill[data-animate]');
+      bars.forEach(function(bar, i) {
+        setTimeout(function() {
+          bar.classList.add('animated');
+        }, i * 120);
+      });
+      chartObs.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.3 });
+
+var chartSection = document.getElementById('chart-section');
+if (chartSection) chartObs.observe(chartSection);
+
+
+// === 4. CUESTIONARIO CON RETROALIMENTACIÓN INMEDIATA ===
+// Respuestas correctas y explicaciones
+var quizData = {
+  q1: {
+    correct: 'b',
+    feedback: 'Correcto. Saussure define el signo como la unión indisociable de significante y significado. Al reemplazar el significante (pájaro) por otro (X) sin negociación con la comunidad, se rompió el vínculo semiótico construido durante 17 años.',
+    wrong: 'Incorrecto. Piensa en lo que dice Saussure: el signo es una entidad de dos caras. Cuando Twitter reemplazó el pájaro por la X, ¿quiénes participaron en esa decisión? La respuesta correcta es la B.'
+  },
+  q2: {
+    correct: 'c',
+    feedback: 'Correcto. El pájaro de Twitter no es un ícono puro (no es una fotografía de pájaro) ni un símbolo puro (no es completamente arbitrario como la X). Combina convención (es un símbolo) con motivación visual (la forma evoca vuelo y comunicación).',
+    wrong: 'Incorrecto. Recuerda la clasificación de Peirce: ícono (semejanza), índice (contigüidad), símbolo (convención). El pájaro tiene semejanza parcial (icónico) pero funciona por convención (simbólico). La respuesta correcta es la C.'
+  },
+  q3: {
+    correct: 'b',
+    feedback: 'Correcto. Eco habla de resignificación cuando una comunidad renegocia el significado de un signo existente. Airbnb tomó el signo "extraño = peligro" y lo convirtió colectivamente en "extraño = hospitalidad". Es resignificación pura.',
+    wrong: 'Incorrecto. Revisa el concepto de Eco sobre resignificación: cuando una comunidad renegocia colectivamente el significado de un signo ya existente. Airbnb no creó un signo nuevo, transformó uno existente. La respuesta correcta es la B.'
+  },
+  q4: {
+    correct: 'b',
+    feedback: 'Correcto. Barthes distingue dos niveles: denotación (primer nivel, lo que "es" la imagen) y connotación (segundo nivel, lo que "quiere decir" cultural e ideológicamente). La publicidad opera precisamente en la superposición de ambos niveles.',
+    wrong: 'Incorrecto. Barthes no separa denotación y connotación por el tipo de medio (texto vs imagen), sino por la profundidad de significación. El primer nivel es literal; el segundo añade capa cultural. La respuesta correcta es la B.'
+  },
+  q5: {
+    correct: 'b',
+    feedback: 'Correcto. La semiótica del color entiende que los colores no son neutros: el blanco connota apertura, pureza, transparencia; el negro connota peso, cierre, autoridad. Cambiar de uno a otro no es estética, es modificar el contrato de significación con la comunidad.',
+    wrong: 'Incorrecto. Desde la semiótica del color, ningún color es neutro. El blanco y el negro cargan significados culturales diferentes. El cambio alteró la relación significante-significado con los usuarios. La respuesta correcta es la B.'
+  }
+};
+
+// Manejar clics en opciones de quiz
+document.querySelectorAll('.q-option').forEach(function(opt) {
+  opt.addEventListener('click', function() {
+    var card = opt.closest('[data-q]');
+    var qKey = 'q' + card.getAttribute('data-q');
+    var data = quizData[qKey];
+    var isCorrect = opt.getAttribute('data-correct') === 'true';
+    var allOpts = card.querySelectorAll('.q-option');
+    var feedback = card.querySelector('.q-feedback');
+
+    // Marcar todas como deshabilitadas
+    allOpts.forEach(function(o) {
+      o.classList.add('disabled');
+      // Mostrar la correcta si se eligió incorrecta
+      if (!isCorrect && o.getAttribute('data-correct') === 'true') {
+        o.classList.add('show-correct');
+      }
+    });
+
+    // Marcar la seleccionada
+    if (isCorrect) {
+      opt.classList.add('selected-correct');
+      feedback.className = 'q-feedback show correct';
+      feedback.textContent = data.feedback;
+    } else {
+      opt.classList.add('selected-wrong');
+      feedback.className = 'q-feedback show wrong';
+      feedback.textContent = data.wrong;
+    }
+  });
+});
+
+
+// === 5. FORMULARIO DE REFLEXIÓN ===
+var form = document.getElementById('ref-form');
+
+function clearError(id) {
+  document.getElementById(id).classList.remove('has-error');
+}
+
+// Limpiar errores al escribir
+document.getElementById('f-name').addEventListener('input', function() { clearError('ff-name'); });
+document.getElementById('f-email').addEventListener('input', function() { clearError('ff-email'); });
+document.getElementById('f-ref').addEventListener('input', function() { clearError('ff-ref'); });
+
+form.addEventListener('submit', function(e) {
+  e.preventDefault();
+  var valid = true;
+
+  var name = document.getElementById('f-name').value.trim();
+  var email = document.getElementById('f-email').value.trim();
+  var ref = document.getElementById('f-ref').value.trim();
+
+  // Validar nombre
+  if (!name) {
+    document.getElementById('ff-name').classList.add('has-error');
+    valid = false;
+  }
+
+  // Validar email
+  var emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!email || !emailRegex.test(email)) {
+    document.getElementById('ff-email').classList.add('has-error');
+    valid = false;
+  }
+
+  // Validar reflexión
+  if (!ref || ref.length < 20) {
+    document.getElementById('ff-ref').classList.add('has-error');
+    valid = false;
+  }
+
+  if (!valid) {
+    showToast('Completa todos los campos correctamente.', 'error');
+    return;
+  }
+
+  // Éxito: preparar mailto y mostrar toast
+  var subject = encodeURIComponent('Reflexión Semiótica — ' + name);
+  var body = encodeURIComponent(
+    'Nombres: ' + name + '\n' +
+    'Correo: ' + email + '\n\n' +
+    'Reflexión:\n' + ref
+  );
+  var mailtoLink = 'mailto:c12139@utp.edu.pe?subject=' + subject + '&body=' + body;
+
+  showToast('Reflexión enviada correctamente. Se abrirá tu cliente de correo.', 'success');
+
+  // Abrir mailto después de un breve retraso
+  setTimeout(function() {
+    window.location.href = mailtoLink;
+  }, 800);
+});
+
+
+// === 6. SISTEMA DE TOAST ===
+function showToast(message, type) {
+  var container = document.getElementById('toast-container');
+  var toast = document.createElement('div');
+  toast.className = 'toast toast-' + (type || 'success');
+  toast.textContent = message;
+  toast.setAttribute('role', 'status');
+  container.appendChild(toast);
+
+  // Forzar reflow y animar
+  requestAnimationFrame(function() {
+    toast.classList.add('show');
+  });
+
+  // Remover después de 4 segundos
+  setTimeout(function() {
+    toast.classList.remove('show');
+    setTimeout(function() { toast.remove(); }, 350);
+  }, 4000);
+}
+</script>
+</body>
+</html>
